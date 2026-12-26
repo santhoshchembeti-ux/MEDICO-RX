@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: doseloom-medico-rx
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .

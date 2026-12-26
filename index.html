@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DoseLoom — Medication Routine Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    body {
+      background: radial-gradient(circle at 18% 12%, rgba(6, 182, 212, 0.14), transparent 36%),
+                  radial-gradient(circle at 82% 8%, rgba(59, 130, 246, 0.14), transparent 38%),
+                  #020617;
+      color: #f1f5f9;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .glass-strong {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+    }
+    .scan-beam {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #22d3ee, #38bdf8, transparent);
+      box-shadow: 0 0 22px 4px rgba(34, 211, 238, 0.75);
+      animation: scanMove 2.2s ease-in-out infinite;
+    }
+    @keyframes scanMove {
+      0% { top: 0%; opacity: 0.2; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 98%; opacity: 0.2; }
+    }
+    .reduced-motion * {
+      animation: none !important;
+      transition: none !important;
+    }
+    .pulse-dot {
+      animation: pulseGlow 2.2s ease-in-out infinite;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.7); }
+      50% { box-shadow: 0 0 0 7px rgba(34, 211, 238, 0); }
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #0891b2; }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 glass border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand -->
+      <button onclick="switchTab('overview')" class="flex items-center gap-3 text-left focus:outline-none">
+        <div class="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 shadow-lg shadow-cyan-500/25">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span class="pulse-dot absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-cyan-300"></span>
+        </div>
+        <div class="leading-tight">
+          <div class="text-base font-bold tracking-tight text-white">Dose<span class="text-cyan-400">Loom</span></div>
+          <div class="text-[10px] font-medium uppercase tracking-widest text-slate-400 hidden sm:block">Medication Demo</div>
+        </div>
+      </button>
+
+      <!-- Desktop Tabs -->
+      <nav id="nav-tabs" class="hidden md:flex items-center gap-1 rounded-2xl bg-slate-900/70 p-1 border border-slate-800">
+        <button data-tab="overview" onclick="switchTab('overview')" class="tab-btn px-3.5 py-1.5 rounded-xl text-sm font-medium transition">Overview</button>
+        <button data-tab="scanner" onclick="switchTab('scanner')" class="tab-btn px-3.5 py-1.5 rounded-xl text-sm font-medium transition">Scanner</button>
+        <button data-tab="medicines" onclick="switchTab('medicines')" class="tab-btn px-3.5 py-1.5 rounded-xl text-sm font-medium transition">Medicines</button>
+        <button data-tab="reminders" onclick="switchTab('reminders')" class="tab-btn px-3.5 py-1.5 rounded-xl text-sm font-medium transition">Reminders</button>
+        <button data-tab="dashboard" onclick="switchTab('dashboard')" class="tab-btn px-3.5 py-1.5 rounded-xl text-sm font-medium transition">Dashboard</button>
+      </nav>
+
+      <!-- Global Controls -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <span class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/25">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+          </svg>
+          Demo Only — Not Medical Advice
+        </span>
+        <button id="motion-toggle" onclick="toggleReducedMotion()" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700 transition" title="Toggle Reduced Motion">
+          <span id="motion-dot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
+          <span class="hidden sm:inline">Reduced Motion</span>
+          <span class="sm:hidden">Motion</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav -->
+    <div class="md:hidden overflow-x-auto border-t border-slate-800/60 px-3 py-2 flex gap-1.5">
+      <button data-tab="overview" onclick="switchTab('overview')" class="tab-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium">Overview</button>
+      <button data-tab="scanner" onclick="switchTab('scanner')" class="tab-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium">Scanner</button>
+      <button data-tab="medicines" onclick="switchTab('medicines')" class="tab-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium">Medicines</button>
+      <button data-tab="reminders" onclick="switchTab('reminders')" class="tab-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium">Reminders</button>
+      <button data-tab="dashboard" onclick="switchTab('dashboard')" class="tab-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium">Dashboard</button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    <!-- ==================== OVERVIEW VIEW ==================== -->
+    <section id="view-overview" class="space-y-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <!-- Hero Text -->
+        <div class="lg:col-span-6 space-y-6">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 text-xs font-medium">
+            <span class="h-1.5 w-1.5 rounded-full bg-cyan-400"></span>
+            Prescription Workflow Demo · Sample Medicine Notes · Local Reminders
+          </div>
+          <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.08] text-white">
+            Bring More Clarity to Your <span class="bg-gradient-to-r from-cyan-300 via-sky-400 to-blue-500 bg-clip-text text-transparent">Medication Routine</span>
+          </h1>
+          <p class="text-slate-300 text-base sm:text-lg leading-relaxed max-w-xl">
+            Explore a sample prescription workflow, view illustrative medicine notes, and organize reminders saved in this browser. DoseLoom is a demo—not an AI scanner, medical device, or substitute for professional advice.
+          </p>
+          <div class="flex flex-wrap gap-3 pt-1">
+            <button onclick="switchTab('scanner')" class="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 font-semibold shadow-lg shadow-cyan-500/25 hover:brightness-110 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10"/>
+              </svg>
+              Scan Prescription
+            </button>
+            <button onclick="switchTab('reminders')" class="inline-flex items-center gap-2 px-6 py-3 rounded-2xl glass text-white font-semibold hover:bg-slate-800/80 transition">
+              <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+              Manage Reminders
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D Three.js Capsule Scene -->
+        <div class="lg:col-span-6">
+          <div class="relative h-[360px] sm:h-[420px] w-full rounded-3xl glass-strong overflow-hidden shadow-2xl shadow-cyan-950/50">
+            <div id="three-container" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+            <div class="pointer-events-none absolute top-4 left-4 flex items-center gap-2 px-3 py-1 rounded-full bg-slate-950/70 border border-cyan-500/20 text-[11px] font-medium text-cyan-300">
+              <span class="h-1.5 w-1.5 rounded-full bg-cyan-400"></span>
+              Interactive 3D Capsule · Drag to Orbit
+            </div>
+            <div class="pointer-events-none absolute bottom-4 right-4 text-[11px] text-slate-400 bg-slate-950/60 px-2.5 py-1 rounded-lg border border-slate-800">
+              Sample medicine notes · Local reminders
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Stats Row -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass rounded-2xl p-5 space-y-1">
+          <div class="text-xs font-medium uppercase tracking-wider text-slate-400">Active Prescriptions</div>
+          <div id="stat-prescriptions" class="text-3xl font-bold text-white">0</div>
+          <div class="text-xs text-cyan-400">Confirmed locally</div>
+        </div>
+        <div class="glass rounded-2xl p-5 space-y-1">
+          <div class="text-xs font-medium uppercase tracking-wider text-slate-400">Today's Doses Taken</div>
+          <div id="stat-taken" class="text-3xl font-bold text-emerald-400">0</div>
+          <div class="text-xs text-slate-400">Out of <span id="stat-total-doses">0</span> scheduled</div>
+        </div>
+        <div class="glass rounded-2xl p-5 space-y-1">
+          <div class="text-xs font-medium uppercase tracking-wider text-slate-400">Upcoming Reminders</div>
+          <div id="stat-upcoming" class="text-3xl font-bold text-sky-400">0</div>
+          <div id="stat-next-time" class="text-xs text-slate-400">No dose scheduled</div>
+        </div>
+        <div class="glass rounded-2xl p-5 space-y-1">
+          <div class="text-xs font-medium uppercase tracking-wider text-slate-400">Sample Medicines</div>
+          <div class="text-3xl font-bold text-white">4</div>
+          <div class="text-xs text-cyan-400">Illustrative local content</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCANNER VIEW ==================== -->
+    <section id="view-scanner" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white">Prescription Scanner</h2>
+          <p class="text-slate-400 text-sm mt-1">Preview a local image/PDF or load a sample prescription to see demo fields. This page does not read prescription text.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="loadSamplePrescription()" class="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-sm font-medium transition">
+            Load Sample Prescription
+          </button>
+          <button onclick="triggerCamera()" class="px-4 py-2 rounded-xl glass hover:bg-slate-800 text-slate-200 text-sm font-medium transition">
+            Use Camera
+          </button>
+        </div>
+      </div>
+
+      <!-- Drop Zone -->
+      <div id="drop-zone" class="relative rounded-3xl border-2 border-dashed border-slate-700 hover:border-cyan-400/60 glass p-8 text-center transition cursor-pointer" onclick="document.getElementById('file-input').click()">
+        <input id="file-input" type="file" accept="image/png,image/jpeg,application/pdf" class="hidden" onchange="handleFileUpload(event)" />
+        <input id="camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleFileUpload(event)" />
+        <div class="mx-auto w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center mb-3 text-cyan-400">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+          </svg>
+        </div>
+        <div class="text-base font-semibold text-white">Preview a prescription image (JPG, PNG) or PDF here</div>
+        <div class="text-xs text-slate-400 mt-1">The scan is simulated; files stay in your browser and are not sent to an app server.</div>
+      </div>
+
+      <!-- Side-by-Side Comparison -->
+      <div id="scanner-workspace" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Original Prescription -->
+        <div class="lg:col-span-5 glass-strong rounded-3xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold text-white">Original Prescription</span>
+            <span id="scan-status-badge" class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Ready</span>
+          </div>
+          <div class="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 min-h-[280px] flex items-center justify-center">
+            <div id="scan-beam-overlay" class="hidden absolute inset-0 bg-cyan-950/30 z-10">
+              <div class="scan-beam"></div>
+              <div class="absolute inset-0 flex items-center justify-center">
+                <span class="px-4 py-2 rounded-full bg-slate-950/90 border border-cyan-400/50 text-cyan-300 text-xs font-semibold">Simulating scan — no text recognition is performed…</span>
+              </div>
+            </div>
+            <img id="rx-preview-img" alt="Original Prescription" class="w-full h-auto max-h-[460px] object-contain hidden" />
+            <div id="rx-sample-card" class="hidden p-6 w-full text-slate-900 bg-amber-50/95 font-serif text-sm space-y-3">
+              <div class="flex justify-between border-b border-slate-400 pb-2">
+                <div>
+                  <div class="font-bold text-base">Dr. A. Nair, MD</div>
+                  <div class="text-xs text-slate-600">Internal Medicine · Reg #MC-44821</div>
+                </div>
+                <div class="text-right text-xs text-slate-600">
+                  <div>Date: 26 Dec 2026</div>
+                  <div>Patient: Sample Profile</div>
+                </div>
+              </div>
+              <div class="text-2xl font-bold text-slate-800">℞</div>
+              <div class="space-y-3 italic text-slate-800">
+                <div>1. <strong>Amoxicillin 500 mg</strong> — 1 cap twice daily × 5 days (after food)</div>
+                <div>2. <strong>Paracetamol 650 mg</strong> — 1 tab if fever (max 3/day)</div>
+                <div>3. <strong>Omeprazole 20 mg</strong> — 1 cap once daily before breakfast × 7 days</div>
+                <div class="text-slate-500 text-xs pt-2 border-t border-slate-300">Note: Complete antibiotic course. Review if symptoms persist.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Extracted Structured Data -->
+        <div class="lg:col-span-7 glass-strong rounded-3xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-white">Demo Prescription Details</h3>
+              <p id="extracted-meta" class="text-xs text-slate-400">Sample fields — not extracted from your file</p>
+            </div>
+            <button onclick="confirmPrescriptionAndSave()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-500 text-slate-950 font-semibold text-xs hover:brightness-110 transition">
+              Save Demo Details Locally
+            </button>
+          </div>
+          <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs">
+            <strong>Safety Check:</strong> These fields are simulated and are not read from your file. Check the original prescription and ask a licensed pharmacist about anything unclear.
+          </div>
+          <div id="extracted-items-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MEDICINES VIEW ==================== -->
+    <section id="view-medicines" class="hidden space-y-6">
+      <div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white">Sample Medicine Notes</h2>
+        <p class="text-slate-400 text-sm mt-1">Searches four illustrative local cards. An optional RxNorm name-match check does not verify or fetch the facts shown here.</p>
+      </div>
+
+      <form onsubmit="searchMedicine(event)" class="flex flex-col sm:flex-row gap-3">
+        <input id="med-search-input" type="text" placeholder="Search brand or generic name (e.g., Amoxicillin, Paracetamol, Omeprazole, Metformin)..." class="flex-1 px-4 py-3 rounded-2xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400" />
+        <button type="submit" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 font-semibold hover:brightness-110 transition">
+          Search Medicine
+        </button>
+      </form>
+
+      <div id="med-search-status" class="text-xs text-slate-400"></div>
+      <div id="medicines-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
+    </section>
+
+    <!-- ==================== REMINDERS VIEW ==================== -->
+    <section id="view-reminders" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white">Smart Medicine Reminders</h2>
+          <p class="text-slate-400 text-sm mt-1">Manage a local checklist and countdown. This demo does not send scheduled browser or caregiver alerts.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="requestNotificationPermission()" class="px-3.5 py-2 rounded-xl glass hover:bg-slate-800 text-xs font-medium text-cyan-300 transition">
+            Request Browser Notification Permission
+          </button>
+          <button onclick="playReminderChime()" class="px-3.5 py-2 rounded-xl glass hover:bg-slate-800 text-xs font-medium text-slate-200 transition">
+            Test Alert Chime
+          </button>
+          <button onclick="openReminderModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 font-semibold text-xs hover:brightness-110 transition">
+            + Add Reminder
+          </button>
+        </div>
+      </div>
+
+      <!-- Safety Banner -->
+      <div class="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-200 text-xs sm:text-sm flex items-start gap-3">
+        <svg class="w-5 h-5 shrink-0 mt-0.5 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <div>
+          <strong>Missed-Dose Safety Rule:</strong> Never double a dose or take an extra tablet to make up for a missed reminder. Always follow your written prescription or ask your pharmacist or doctor for missed-dose guidance.
+        </div>
+      </div>
+
+      <!-- Next Dose Countdown Banner -->
+      <div class="glass-strong rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Next Scheduled Dose</div>
+          <div id="next-dose-title" class="text-xl font-bold text-white mt-0.5">No upcoming dose</div>
+          <div id="next-dose-sub" class="text-xs text-slate-400">Add a reminder or confirm a prescription item</div>
+        </div>
+        <div id="next-dose-countdown" class="text-3xl font-mono font-bold text-cyan-300 bg-slate-950/70 px-5 py-3 rounded-2xl border border-cyan-500/25">
+          --:--:--
+        </div>
+      </div>
+
+      <!-- Dose Cards -->
+      <div id="reminders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ==================== DASHBOARD VIEW ==================== -->
+    <section id="view-dashboard" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white">Health & Adherence Dashboard</h2>
+          <p class="text-slate-400 text-sm mt-1">A local schedule timeline, marked-dose progress, and browser storage controls.</p>
+        </div>
+        <button onclick="clearAllUserData()" class="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-medium transition">
+          Delete All My Local Data
+        </button>
+      </div>
+
+      <!-- Adherence Progress Card -->
+      <div class="glass-strong rounded-3xl p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-white">Today's Local Dose Summary</h3>
+            <p class="text-xs text-slate-400">Live progress based on marked doses</p>
+          </div>
+          <div id="adherence-percent" class="text-2xl font-bold text-emerald-400">0%</div>
+        </div>
+        <div class="h-4 w-full rounded-full bg-slate-800 overflow-hidden flex">
+          <div id="bar-taken" class="bg-emerald-400 h-full transition-all" style="width:0%"></div>
+          <div id="bar-pending" class="bg-sky-400 h-full transition-all" style="width:0%"></div>
+          <div id="bar-missed" class="bg-rose-400 h-full transition-all" style="width:0%"></div>
+        </div>
+        <div class="flex flex-wrap gap-5 text-xs text-slate-300">
+          <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>Completed: <strong id="count-taken">0</strong></span>
+          <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-sky-400"></span>Pending: <strong id="count-pending">0</strong></span>
+          <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-rose-400"></span>Missed / Skipped: <strong id="count-missed">0</strong></span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Timeline -->
+        <div class="glass rounded-3xl p-5 space-y-4">
+          <h3 class="text-base font-bold text-white">Today's Medicine Timeline</h3>
+          <div id="dashboard-timeline" class="space-y-3"></div>
+        </div>
+
+        <!-- Prescription History -->
+        <div class="glass rounded-3xl p-5 space-y-4">
+          <h3 class="text-base font-bold text-white">Saved Prescription History</h3>
+          <div id="prescription-history" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 text-xs leading-relaxed text-slate-500">
+    DoseLoom is a browser-based demo, not a medical device or medical service. It does not perform OCR, verify clinical information, or send reminders to caregivers. Confirm all medication instructions with a licensed clinician or pharmacist.
+  </footer>
+
+  <!-- Add Reminder Modal -->
+  <div id="reminder-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">Schedule Medicine Reminder</h3>
+        <button onclick="closeReminderModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="saveReminder(event)" class="space-y-3">
+        <div>
+          <label class="text-xs text-slate-300 font-medium">Medicine Name</label>
+          <input id="rem-name" required type="text" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-300 font-medium">Prescribed Dose (as written)</label>
+          <input id="rem-dose" required type="text" placeholder="e.g. 1 capsule" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-300 font-medium">Time Preset</label>
+          <div class="grid grid-cols-4 gap-1.5 mt-1">
+            <button type="button" onclick="setPresetTime('08:00')" class="py-1.5 rounded-lg bg-slate-800 hover:bg-cyan-500/20 text-[11px] text-slate-200">Morning</button>
+            <button type="button" onclick="setPresetTime('13:00')" class="py-1.5 rounded-lg bg-slate-800 hover:bg-cyan-500/20 text-[11px] text-slate-200">Afternoon</button>
+            <button type="button" onclick="setPresetTime('19:00')" class="py-1.5 rounded-lg bg-slate-800 hover:bg-cyan-500/20 text-[11px] text-slate-200">Evening</button>
+            <button type="button" onclick="setPresetTime('22:00')" class="py-1.5 rounded-lg bg-slate-800 hover:bg-cyan-500/20 text-[11px] text-slate-200">Bedtime</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-300 font-medium">Time</label>
+            <input id="rem-time" required type="time" value="08:00" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-300 font-medium">Repeat</label>
+            <select id="rem-repeat" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+              <option value="Daily">Daily</option>
+              <option value="Weekly">Weekly</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-xs text-slate-300 font-medium">Meal / Special Instructions</label>
+          <input id="rem-instructions" type="text" placeholder="e.g. After food" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-300 pt-1">
+          <input id="rem-caregiver" type="checkbox" class="rounded bg-slate-800 border-slate-600 text-cyan-500" />
+          Save caregiver preference locally (no message is sent)
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeReminderModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 font-semibold text-xs">Confirm & Activate</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ================= STATE & PERSISTENCE =================
+    const STORAGE_KEY = 'medlens_3d_state_v1';
+    const LOCAL_MED_DB = [
+      {
+        brand: 'Amoxil',
+        generic: 'Amoxicillin',
+        ingredients: 'Amoxicillin trihydrate',
+        category: 'Penicillin Antibiotic',
+        uses: 'Bacterial infections (respiratory tract, ear, sinus, skin, and urinary tract).',
+        strengths: '250 mg, 500 mg capsules; 125 mg/5 mL, 250 mg/5 mL suspension',
+        sideEffects: 'Mild nausea, diarrhea, stomach upset, or mild skin rash.',
+        warnings: 'Stop and seek immediate care if allergic reaction (hives, swelling, breathing trouble) occurs. Complete the prescribed course.',
+        interactions: 'Warfarin (blood thinners), methotrexate, oral contraceptives (possible reduced effect).',
+        storage: 'Store capsules at room temperature (20°C–25°C) away from moisture.',
+        manufacturer: 'GSK / Multiple generic manufacturers',
+        sources: ['Sample content'],
+        aiExplanation: 'Antibiotic prescribed to clear bacterial infections. Take at evenly spaced intervals as written by your doctor.'
+      },
+      {
+        brand: 'Tylenol / Crocin',
+        generic: 'Acetaminophen (Paracetamol)',
+        ingredients: 'Paracetamol / Acetaminophen',
+        category: 'Analgesic & Antipyretic',
+        uses: 'Temporary relief of fever and mild-to-moderate pain (headache, body ache).',
+        strengths: '325 mg, 500 mg, 650 mg tablets',
+        sideEffects: 'Generally well tolerated at prescribed doses; rare allergic skin reaction.',
+        warnings: 'Severe liver damage risk if exceeding maximum daily dose or combining with alcohol or other paracetamol products.',
+        interactions: 'Alcohol, warfarin (with prolonged high use), certain anti-seizure medications.',
+        storage: 'Store below 25°C in a dry place.',
+        manufacturer: 'Kenvue / Haleon / Multiple generics',
+        sources: ['Sample content'],
+        aiExplanation: 'Used to reduce fever or discomfort. Never combine with other cold/flu medicines containing paracetamol.'
+      },
+      {
+        brand: 'Prilosec / Omez',
+        generic: 'Omeprazole',
+        ingredients: 'Omeprazole magnesium',
+        category: 'Proton Pump Inhibitor (PPI)',
+        uses: 'Acid reflux (GERD), heartburn, stomach ulcers, and acid-related indigestion.',
+        strengths: '10 mg, 20 mg, 40 mg delayed-release capsules',
+        sideEffects: 'Headache, stomach pain, nausea, gas, or mild diarrhea.',
+        warnings: 'Long-term unsupervised use may lower magnesium or vitamin B12 levels. Swallow capsules whole.',
+        interactions: 'Clopidogrel, methotrexate, certain HIV antivirals, iron supplements.',
+        storage: 'Store tightly closed at room temperature (15°C–30°C), protected from light.',
+        manufacturer: 'AstraZeneca / Dr. Reddy\'s / Generics',
+        sources: ['Sample content'],
+        aiExplanation: 'Reduces stomach acid production. Typically most effective when taken before a meal as directed.'
+      },
+      {
+        brand: 'Glucophage',
+        generic: 'Metformin',
+        ingredients: 'Metformin hydrochloride',
+        category: 'Biguanide Antidiabetic',
+        uses: 'Helps control high blood sugar in adults with Type 2 diabetes.',
+        strengths: '500 mg, 850 mg, 1000 mg immediate & extended-release tablets',
+        sideEffects: 'Nausea, stomach upset, metallic taste, mild diarrhea (often improves with food).',
+        warnings: 'Rare risk of lactic acidosis; inform doctors before contrast-dye imaging scans.',
+        interactions: 'Excess alcohol, certain diuretics, contrast dyes.',
+        storage: 'Store at 20°C–25°C in a light-resistant container.',
+        manufacturer: 'Bristol Myers Squibb / Multiple generics',
+        sources: ['Sample content'],
+        aiExplanation: 'Supports steady blood sugar control. Follow your doctor\'s exact meal timing to minimize stomach upset.'
+      }
+    ];
+
+    let state = loadState();
+    let currentExtractedRx = null;
+    let threeState = { renderer: null, scene: null, camera: null, capsule: null, ring: null, animId: null };
+
+    function defaultState() {
+      const today = new Date().toISOString().slice(0, 10);
+      return {
+        reducedMotion: false,
+        prescriptions: [],
+        reminders: [
+          { id: 'r1', name: 'Amoxicillin 500 mg', dose: '1 capsule', time: '08:00', repeat: 'Daily', instructions: 'After breakfast', caregiver: true, status: 'taken', date: today },
+          { id: 'r2', name: 'Omeprazole 20 mg', dose: '1 capsule', time: '19:30', repeat: 'Daily', instructions: 'Before dinner', caregiver: false, status: 'pending', date: today },
+          { id: 'r3', name: 'Paracetamol 650 mg', dose: '1 tablet', time: '22:00', repeat: 'Daily', instructions: 'Only if fever persists', caregiver: false, status: 'pending', date: today }
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : defaultState();
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      refreshAllUI();
+    }
+
+    // ================= TOAST & AUDIO =================
+    function showToast(msg, type = 'info') {
+      const colors = {
+        info: 'border-cyan-500/40 bg-slate-900/95 text-cyan-200',
+        success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-200',
+        warn: 'border-amber-500/40 bg-slate-900/95 text-amber-200'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-2xl border px-4 py-3 text-xs font-medium shadow-xl transition ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      document.getElementById('toast-container').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function playReminderChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.16);
+          gain.gain.setValueAtTime(0.001, now + i * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.16 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.16);
+          osc.stop(now + i * 0.16 + 0.5);
+        });
+        showToast('Played Web Audio reminder chime', 'success');
+      } catch {
+        showToast('Audio playback blocked by browser', 'warn');
+      }
+    }
+
+    // ================= NAVIGATION & MOTION =================
+    function switchTab(tab) {
+      ['overview', 'scanner', 'medicines', 'reminders', 'dashboard'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'tab-btn px-3.5 py-1.5 rounded-xl text-sm font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition shrink-0'
+          : 'tab-btn px-3.5 py-1.5 rounded-xl text-sm font-medium text-slate-400 hover:text-white transition shrink-0';
+      });
+      if (tab === 'overview') resizeThree();
+    }
+
+    function toggleReducedMotion() {
+      state.reducedMotion = !state.reducedMotion;
+      applyMotionPreference();
+      saveState();
+    }
+
+    function applyMotionPreference() {
+      document.body.classList.toggle('reduced-motion', state.reducedMotion);
+      const dot = document.getElementById('motion-dot');
+      dot.className = state.reducedMotion ? 'h-2 w-2 rounded-full bg-amber-400' : 'h-2 w-2 rounded-full bg-emerald-400';
+    }
+
+    // ================= THREE.JS 3D CAPSULE =================
+    function initThree() {
+      const container = document.getElementById('three-container');
+      if (!container || !window.THREE) return;
+      try {
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera.position.z = 5.4;
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.innerHTML = '';
+        container.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+        const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.5);
+        keyLight.position.set(5, 5, 5);
+        scene.add(keyLight);
+        const rimLight = new THREE.PointLight(0x22d3ee, 1.4, 20);
+        rimLight.position.set(-4, -2, 3);
+        scene.add(rimLight);
+
+        const group = new THREE.Group();
+        const matGlass = new THREE.MeshPhysicalMaterial({
+          color: 0x38bdf8, metalness: 0.1, roughness: 0.15, transparent: true, opacity: 0.82, clearcoat: 1.0
+        });
+        const matCeramic = new THREE.MeshStandardMaterial({
+          color: 0xf8fafc, metalness: 0.12, roughness: 0.22
+        });
+
+        const cylLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.05, 36), matGlass);
+        cylLeft.rotation.z = Math.PI / 2; cylLeft.position.x = -0.52;
+        const capLeft = new THREE.Mesh(new THREE.SphereGeometry(0.62, 36, 24), matGlass);
+        capLeft.position.x = -1.04;
+
+        const cylRight = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.05, 36), matCeramic);
+        cylRight.rotation.z = Math.PI / 2; cylRight.position.x = 0.52;
+        const capRight = new THREE.Mesh(new THREE.SphereGeometry(0.62, 36, 24), matCeramic);
+        capRight.position.x = 1.04;
+
+        group.add(cylLeft, capLeft, cylRight, capRight);
+        group.rotation.z = 0.35;
+
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(1.85, 0.024, 16, 100),
+          new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.5 })
+        );
+        ring.rotation.x = Math.PI / 2.2;
+        group.add(ring);
+        scene.add(group);
+
+        let dragging = false, prevX = 0, prevY = 0;
+        container.addEventListener('pointerdown', e => { dragging = true; prevX = e.clientX; prevY = e.clientY; });
+        window.addEventListener('pointerup', () => dragging = false);
+        container.addEventListener('pointermove', e => {
+          if (!dragging) return;
+          group.rotation.y += (e.clientX - prevX) * 0.01;
+          group.rotation.x += (e.clientY - prevY) * 0.01;
+          prevX = e.clientX; prevY = e.clientY;
+        });
+
+        threeState = { renderer, scene, camera, capsule: group, ring };
+        const animate = () => {
+          threeState.animId = requestAnimationFrame(animate);
+          if (!state.reducedMotion && !dragging) {
+            group.rotation.y += 0.006;
+            ring.rotation.z += 0.004;
+          }
+          renderer.render(scene, camera);
+        };
+        animate();
+        window.addEventListener('resize', resizeThree);
+      } catch {
+        container.innerHTML = '<div class="h-full flex items-center justify-center text-cyan-300 text-sm">3D Capsule Preview (WebGL unavailable)</div>';
+      }
+    }
+
+    function resizeThree() {
+      const container = document.getElementById('three-container');
+      if (!container || !threeState.renderer || container.clientWidth === 0) return;
+      threeState.camera.aspect = container.clientWidth / container.clientHeight;
+      threeState.camera.updateProjectionMatrix();
+      threeState.renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+
+    // ================= PRESCRIPTION SCANNER =================
+    function triggerCamera() { document.getElementById('camera-input').click(); }
+
+    function handleFileUpload(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      document.getElementById('scanner-workspace').classList.remove('hidden');
+      const img = document.getElementById('rx-preview-img');
+      const sample = document.getElementById('rx-sample-card');
+      if (file.type.startsWith('image/')) {
+        img.src = URL.createObjectURL(file);
+        img.classList.remove('hidden');
+        sample.classList.add('hidden');
+      } else {
+        img.classList.add('hidden');
+        sample.classList.remove('hidden');
+      }
+      runSimulatedScan({
+        doctor: 'Uploaded Document — Verify Doctor Name',
+        date: new Date().toISOString().slice(0, 10),
+        items: [
+          { name: 'Amoxicillin', strength: '500 mg', dosage: '1 capsule', frequency: 'Twice daily', duration: '5 days', meal: 'After food', confidence: 0.91 },
+          { name: 'Handwritten line (unclear)', strength: '—', dosage: 'Check original', frequency: '—', duration: '—', meal: '—', confidence: 0.54 }
+        ]
+      });
+    }
+
+    function loadSamplePrescription() {
+      document.getElementById('scanner-workspace').classList.remove('hidden');
+      document.getElementById('rx-preview-img').classList.add('hidden');
+      document.getElementById('rx-sample-card').classList.remove('hidden');
+      runSimulatedScan({
+        doctor: 'Dr. A. Nair, MD',
+        date: '2026-12-26',
+        items: [
+          { name: 'Amoxicillin', strength: '500 mg', dosage: '1 capsule', frequency: 'Twice daily', duration: '5 days', meal: 'After food', confidence: 0.95 },
+          { name: 'Paracetamol', strength: '650 mg', dosage: '1 tablet', frequency: 'If fever (max 3/day)', duration: 'As needed', meal: 'After food', confidence: 0.68 },
+          { name: 'Omeprazole', strength: '20 mg', dosage: '1 capsule', frequency: 'Once daily', duration: '7 days', meal: 'Before breakfast', confidence: 0.92 }
+        ]
+      });
+    }
+
+    function runSimulatedScan(data) {
+      const overlay = document.getElementById('scan-beam-overlay');
+      const badge = document.getElementById('scan-status-badge');
+      overlay.classList.remove('hidden');
+      badge.textContent = 'Scanning…';
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        badge.textContent = 'Demo Complete';
+        currentExtractedRx = data;
+        renderExtractedItems();
+        showToast('Demo fields displayed; no prescription text was read.', 'success');
+      }, 1500);
+    }
+
+    function renderExtractedItems() {
+      if (!currentExtractedRx) return;
+      document.getElementById('extracted-meta').textContent = `${currentExtractedRx.doctor} · Date: ${currentExtractedRx.date}`;
+      const list = document.getElementById('extracted-items-list');
+      list.innerHTML = currentExtractedRx.items.map((item, idx) => {
+        const low = item.confidence < 0.78;
+        return `
+          <div class="rounded-2xl p-4 bg-slate-900/80 border ${low ? 'border-amber-500/40' : 'border-slate-700/80'} space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-sm font-bold text-white">${item.name} <span class="text-cyan-400 font-medium">${item.strength}</span></div>
+              <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${low ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'}">
+                Example score (${Math.round(item.confidence * 100)}%) — not measured OCR confidence
+              </span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-300">
+              <div><span class="text-slate-500">Dose:</span> ${item.dosage}</div>
+              <div><span class="text-slate-500">Frequency:</span> ${item.frequency}</div>
+              <div><span class="text-slate-500">Duration:</span> ${item.duration}</div>
+              <div><span class="text-slate-500">Meal:</span> ${item.meal}</div>
+            </div>
+            <div class="flex justify-end pt-1">
+              <button onclick="prefillReminder(${idx})" class="text-xs px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/25 transition">
+                Create Reminder →
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function confirmPrescriptionAndSave() {
+      if (!currentExtractedRx) return;
+      state.prescriptions.unshift({ id: 'rx_' + Date.now(), ...currentExtractedRx, confirmedAt: new Date().toLocaleString() });
+      saveState();
+      showToast('Demo prescription saved in this browser.', 'success');
+    }
+
+    function prefillReminder(idx) {
+      const item = currentExtractedRx?.items[idx];
+      if (!item) return;
+      openReminderModal(`${item.name} ${item.strength}`.trim(), item.dosage, item.meal);
+    }
+
+    // ================= MEDICINES DATABASE =================
+    function renderMedicines(list) {
+      const grid = document.getElementById('medicines-grid');
+      if (!list.length) {
+        grid.innerHTML = '<div class="glass rounded-2xl p-6 text-sm text-slate-400">No medicines matched your query. Try Amoxicillin, Paracetamol, Omeprazole, or Metformin.</div>';
+        return;
+      }
+      grid.innerHTML = list.map(m => `
+        <div class="glass-strong rounded-3xl p-5 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-bold text-white">${m.generic}</h3>
+              <div class="text-xs text-cyan-300">${m.brand} · ${m.category}</div>
+            </div>
+            <div class="flex flex-wrap gap-1">
+              ${m.sources.map(s => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">${s}</span>`).join('')}
+            </div>
+          </div>
+          <div class="text-xs text-slate-300 space-y-1.5 border-t border-slate-800 pt-3">
+            <div><strong class="text-white">General Uses:</strong> ${m.uses}</div>
+            <div><strong class="text-white">Available Strengths:</strong> ${m.strengths}</div>
+            <div><strong class="text-white">Side Effects:</strong> ${m.sideEffects}</div>
+            <div class="text-amber-200"><strong>Warnings:</strong> ${m.warnings}</div>
+            <div><strong class="text-white">Interactions:</strong> ${m.interactions}</div>
+            <div><strong class="text-white">Storage:</strong> ${m.storage}</div>
+            <div class="text-slate-400"><strong>Manufacturer:</strong> ${m.manufacturer}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-xs text-cyan-100">
+            <span class="uppercase tracking-wider text-[10px] font-bold text-cyan-400 block mb-0.5">General Medicine Note (Sample)</span>
+            ${m.aiExplanation}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function searchMedicine(e) {
+      e.preventDefault();
+      const q = document.getElementById('med-search-input').value.trim();
+      const status = document.getElementById('med-search-status');
+      if (!q) { renderMedicines(LOCAL_MED_DB); status.textContent = ''; return; }
+      status.textContent = 'Searching sample cards and checking NLM RxNorm for a name match…';
+      const localMatches = LOCAL_MED_DB.filter(m =>
+        m.generic.toLowerCase().includes(q.toLowerCase()) ||
+        m.brand.toLowerCase().includes(q.toLowerCase()) ||
+        m.category.toLowerCase().includes(q.toLowerCase())
+      );
+      try {
+        const res = await fetch(`https://rxnav.nlm.nih.gov/REST/approximateTerm.json?term=${encodeURIComponent(q)}&maxEntries=1`);
+        if (res.ok) {
+          const json = await res.json();
+          const cand = json?.approximateGroup?.candidate?.[0];
+          status.textContent = cand
+            ? `RxNorm name match found (RxCUI: ${cand.rxcui}). The sample cards are not verified by this lookup.`
+            : 'No RxNorm name match found. Showing any matching sample cards.';
+        } else {
+          status.textContent = 'RxNorm lookup unavailable. Showing any matching sample cards.';
+        }
+      } catch {
+        status.textContent = 'RxNorm lookup unavailable. Showing any matching sample cards.';
+      }
+      renderMedicines(localMatches);
+    }
+
+    // ================= REMINDERS =================
+    function openReminderModal(name = '', dose = '1 tablet', instructions = '') {
+      document.getElementById('rem-name').value = name;
+      document.getElementById('rem-dose').value = dose;
+      document.getElementById('rem-instructions').value = instructions;
+      document.getElementById('reminder-modal').classList.remove('hidden');
+    }
+    function closeReminderModal() { document.getElementById('reminder-modal').classList.add('hidden'); }
+    function setPresetTime(t) { document.getElementById('rem-time').value = t; }
+
+    function saveReminder(e) {
+      e.preventDefault();
+      state.reminders.push({
+        id: 'r_' + Date.now(),
+        name: document.getElementById('rem-name').value.trim(),
+        dose: document.getElementById('rem-dose').value.trim(),
+        time: document.getElementById('rem-time').value,
+        repeat: document.getElementById('rem-repeat').value,
+        instructions: document.getElementById('rem-instructions').value.trim(),
+        caregiver: document.getElementById('rem-caregiver').checked,
+        status: 'pending',
+        date: new Date().toISOString().slice(0, 10)
+      });
+      closeReminderModal();
+      saveState();
+      showToast('Reminder saved in this browser; no alert was scheduled.', 'success');
+    }
+
+    function updateDoseStatus(id, status) {
+      const r = state.reminders.find(x => x.id === id);
+      if (!r) return;
+      r.status = status;
+      if (status === 'snoozed') {
+        showToast(`${r.name} marked as snoozed; no alert was rescheduled.`, 'info');
+      } else if (status === 'taken') {
+        showToast(`Marked ${r.name} as taken.`, 'success');
+      } else if (status === 'skipped') {
+        showToast(`Marked ${r.name} as skipped. Never double your next dose.`, 'warn');
+      }
+      saveState();
+    }
+
+    function deleteReminder(id) {
+      state.reminders = state.reminders.filter(x => x.id !== id);
+      saveState();
+      showToast('Reminder removed.', 'info');
+    }
+
+    function requestNotificationPermission() {
+      if (!('Notification' in window)) {
+        showToast('Browser notifications are not supported here.', 'warn');
+        return;
+      }
+      Notification.requestPermission().then(p => {
+        showToast(`Notification permission: ${p}`, p === 'granted' ? 'success' : 'warn');
+      });
+    }
+
+    function updateCountdown() {
+      const pending = state.reminders.filter(r => r.status === 'pending' || r.status === 'snoozed')
+        .sort((a, b) => a.time.localeCompare(b.time));
+      const title = document.getElementById('next-dose-title');
+      const sub = document.getElementById('next-dose-sub');
+      const cd = document.getElementById('next-dose-countdown');
+      if (!pending.length) {
+        title.textContent = 'All scheduled doses completed';
+        sub.textContent = 'Great job staying on track';
+        cd.textContent = '--:--:--';
+        document.getElementById('stat-next-time').textContent = 'All done today';
+        return;
+      }
+      const next = pending[0];
+      title.textContent = `${next.name} (${next.dose})`;
+      sub.textContent = `Scheduled at ${next.time} · ${next.instructions || 'Follow prescription'}`;
+      document.getElementById('stat-next-time').textContent = `Next at ${next.time}`;
+
+      const now = new Date();
+      const [hh, mm] = next.time.split(':').map(Number);
+      const target = new Date();
+      target.setHours(hh, mm, 0, 0);
+      if (target < now) target.setDate(target.getDate() + 1);
+      const diff = Math.max(0, Math.floor((target - now) / 1000));
+      const h = String(Math.floor(diff / 3600)).padStart(2, '0');
+      const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+      const s = String(diff % 60).padStart(2, '0');
+      cd.textContent = `${h}:${m}:${s}`;
+    }
+
+    function renderReminders() {
+      const container = document.getElementById('reminders-list');
+      const sorted = [...state.reminders].sort((a, b) => a.time.localeCompare(b.time));
+      if (!sorted.length) {
+        container.innerHTML = '<div class="glass rounded-2xl p-6 text-sm text-slate-400">No reminders yet. Click "+ Add Reminder" to create one.</div>';
+        return;
+      }
+      const badgeStyles = {
+        taken: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        skipped: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        snoozed: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        pending: 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+      };
+      container.innerHTML = sorted.map(r => `
+        <div class="glass rounded-3xl p-5 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-base font-bold text-white">${r.name}</div>
+              <div class="text-xs text-slate-400">${r.time} · ${r.dose} · ${r.repeat}</div>
+            </div>
+            <span class="text-[11px] uppercase font-semibold px-2.5 py-0.5 rounded-full border ${badgeStyles[r.status] || badgeStyles.pending}">${r.status}</span>
+          </div>
+          <div class="text-xs text-slate-300">${r.instructions || 'As directed on prescription'}${r.caregiver ? ' · <span class="text-cyan-400">Caregiver preference saved locally (no alert sent)</span>' : ''}</div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button onclick="updateDoseStatus('${r.id}', 'taken')" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-semibold">Mark as Taken</button>
+            <button onclick="updateDoseStatus('${r.id}', 'snoozed')" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold">Mark Snoozed</button>
+            <button onclick="updateDoseStatus('${r.id}', 'skipped')" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold">Skip</button>
+            <button onclick="deleteReminder('${r.id}')" class="ml-auto px-2.5 py-1.5 rounded-xl text-slate-500 hover:text-rose-400 text-xs">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ================= DASHBOARD =================
+    function refreshAllUI() {
+      const total = state.reminders.length;
+      const taken = state.reminders.filter(r => r.status === 'taken').length;
+      const skipped = state.reminders.filter(r => r.status === 'skipped').length;
+      const pending = total - taken - skipped;
+      const pct = total ? Math.round((taken / total) * 100) : 0;
+
+      document.getElementById('stat-prescriptions').textContent = state.prescriptions.length;
+      document.getElementById('stat-taken').textContent = taken;
+      document.getElementById('stat-total-doses').textContent = total;
+      document.getElementById('stat-upcoming').textContent = pending;
+
+      document.getElementById('adherence-percent').textContent = pct + '%';
+      document.getElementById('bar-taken').style.width = total ? (taken / total * 100) + '%' : '0%';
+      document.getElementById('bar-pending').style.width = total ? (pending / total * 100) + '%' : '0%';
+      document.getElementById('bar-missed').style.width = total ? (skipped / total * 100) + '%' : '0%';
+      document.getElementById('count-taken').textContent = taken;
+      document.getElementById('count-pending').textContent = pending;
+      document.getElementById('count-missed').textContent = skipped;
+
+      const tl = document.getElementById('dashboard-timeline');
+      const sorted = [...state.reminders].sort((a, b) => a.time.localeCompare(b.time));
+      tl.innerHTML = sorted.length ? sorted.map(r => `
+        <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-900/70 border border-slate-800">
+          <div class="font-mono text-xs font-bold text-cyan-300 w-12">${r.time}</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-sm font-semibold text-white truncate">${r.name}</div>
+            <div class="text-xs text-slate-400 truncate">${r.dose} · ${r.instructions || ''}</div>
+          </div>
+          <span class="text-[10px] uppercase font-bold ${r.status === 'taken' ? 'text-emerald-400' : r.status === 'skipped' ? 'text-rose-400' : 'text-sky-400'}">${r.status}</span>
+        </div>
+      `).join('') : '<div class="text-xs text-slate-400">No doses scheduled for today.</div>';
+
+      const ph = document.getElementById('prescription-history');
+      ph.innerHTML = state.prescriptions.length ? state.prescriptions.map(rx => `
+        <div class="p-3 rounded-2xl bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-semibold text-white">${rx.doctor}</div>
+            <div class="text-xs text-slate-400">${rx.date} · ${rx.items.length} medicines confirmed</div>
+          </div>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">Saved</span>
+        </div>
+      `).join('') : '<div class="text-xs text-slate-400">No saved prescriptions yet. Scan or load a sample in the Scanner tab.</div>';
+
+      renderReminders();
+      updateCountdown();
+    }
+
+    function clearAllUserData() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = defaultState();
+      state.reminders = [];
+      saveState();
+      showToast('Local prescriptions and reminders deleted from this browser.', 'info');
+    }
+
+    // ================= INIT =================
+    window.addEventListener('load', () => {
+      applyMotionPreference();
+      switchTab('overview');
+      renderMedicines(LOCAL_MED_DB);
+      refreshAllUI();
+      initThree();
+      setInterval(updateCountdown, 1000);
+    });
+  </script>
+</body>
+</html>
